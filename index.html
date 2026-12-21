@@ -226,12 +226,20 @@ function filterStock() {
     h.style.display = any ? '' : 'none';
   });
 }
-  function debts() {
-  return (S.sales || []).reduce(function (sum, s) {
-    var paid = (s.pays || []).reduce(function (acc, p) { return acc + (p.amt || 0); }, 0);
-    var pending = (s.total || 0) - paid;
-    return sum + (pending > 0 ? pending : 0);
-  }, 0);
+ function debts() {
+  var map = {};
+  (S.sales || []).forEach(function (s) {
+    var rem = typeof owe === 'function'
+      ? owe(s)
+      : Math.max(0, (s.total || 0) - (s.pays || []).reduce(function (a, p) { return a + (p.amt || 0); }, 0));
+    if (rem > 0) {
+      var name = s.client || 'Sin nombre';
+      var key = name.toLowerCase();
+      if (!map[key]) map[key] = { key: key, name: name, total: 0 };
+      map[key].total += rem;
+    }
+  });
+  return Object.keys(map).map(function (k) { return map[k]; });
 }
 function renderVentas() {
   var today = new Date().toDateString(), all = 0, hoy = 0, gan = 0, ganHoy = 0, miss = {}, g = {};
@@ -242,7 +250,7 @@ function renderVentas() {
   });
   var gs = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.total - a.total; });
   var h = '<div class="sgrid"><div><span>Vendido hoy</span><b>' + fmt(hoy) + '</b></div><div><span>Vendido en total</span><b>' + fmt(all) + '</b></div><div><span>Ganancia hoy</span><b>' + fmt(ganHoy) + '</b></div><div><span>Ganancia en total</span><b>' + fmt(gan) + '</b></div></div>' + (Object.keys(miss).length ? '<div style="color:var(--mute);font-size:13px;margin:0 2px 10px">Ganancia calculada con los costos cargados. Faltan costos de ' + Object.keys(miss).length + ' productos vendidos (cargalos en Stock).</div>' : '') + '<button class="pri" data-act="wa" style="width:100%;margin-bottom:6px">Enviar resumen por WhatsApp</button>';
-  var dl = debts(), cob = 0;
+  var dl = debts() || [], cob = 0;
   S.sales.forEach(function (s) { (s.pays || []).forEach(function (x) { if (new Date(x.ts).toDateString() === today) cob += x.amt; }); });
   h += '<div class="sgrid" style="margin-top:6px"><div><span>Cobrado hoy</span><b>' + fmt(cob) + '</b></div><div><span>Te deben</span><b>' + fmt(dl.reduce(function (a, d) { return a + d.total; }, 0)) + '</b></div></div>' + dl.map(function (d, n) { return '<details><summary><span>' + esc(d.name) + '</span><span class="low">debe ' + fmt(d.total) + '</span></summary><input id="am' + n + '" type="number" inputmode="decimal" aria-label="Monto" value="' + d.total + '"><select id="me' + n + '" aria-label="Medio de pago">' + opts(METHODS, 'Efectivo') + '</select><button class="pri" data-act="cobrar" data-k="' + esc(d.key) + '" data-n="' + n + '" data-t="Registrar cobro" style="width:100%;margin-bottom:10px">Registrar cobro</button></details>'; }).join('');
   var u = {};
