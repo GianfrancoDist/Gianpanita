@@ -226,6 +226,13 @@ function filterStock() {
     h.style.display = any ? '' : 'none';
   });
 }
+  function debts() {
+  return (S.sales || []).reduce(function (sum, s) {
+    var paid = (s.pays || []).reduce(function (acc, p) { return acc + (p.amt || 0); }, 0);
+    var pending = (s.total || 0) - paid;
+    return sum + (pending > 0 ? pending : 0);
+  }, 0);
+}
 function renderVentas() {
   var today = new Date().toDateString(), all = 0, hoy = 0, gan = 0, ganHoy = 0, miss = {}, g = {};
   S.sales.forEach(function (s) {
