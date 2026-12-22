@@ -92,6 +92,17 @@ var $ = function (s) { return document.querySelector(s); };
 var fmt = function (n) { return '$ ' + Math.round(n).toLocaleString('es-AR'); };
 var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
 function migrate(d) { d.agenda = d.agenda || []; d.expenses = d.expenses || []; d.prov = d.prov || {}; return d; }
+var payState = 'pag', payM = 'Efectivo', payAmt = '';
+var METHODS = ['Efectivo', 'Transferencia', 'Mercado Pago'];
+function opts(list, sel) { return list.map(function (m) { return '<option' + (m === sel ? ' selected' : '') + '>' + m + '</option>'; }).join(''); }
+function paid(s) { return s.paid == null ? s.total : s.paid; }
+function owe(s) { return Math.max(0, s.total - paid(s)); }
+function minStock() { return S.min == null ? 2 : S.min; }
+function debts() {
+  var g = {};
+  S.sales.forEach(function (s) { if (!owe(s)) return; var k = s.client.toLowerCase(); g[k] = g[k] || { key: k, name: s.client, total: 0 }; g[k].total += owe(s); });
+  return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.total - a.total; });
+}
 function newId() { return Date.now() * 1000 + Math.floor(Math.random() * 1000); }
 function save() { S.sales.forEach(function (s) { s.items.forEach(function (i) { var p = find(i.id); if (!i.cost && p && p.cost > 0 && !p.est) i.cost = p.cost; }); }); if (window.sync) window.sync(); }
 var S = migrate({ products: [], sales: [] }), tab = 'vender', cart = {}, client = '', q = '', catSel = '', vmode = 'dia', detOpen = true;
@@ -226,21 +237,6 @@ function filterStock() {
     h.style.display = any ? '' : 'none';
   });
 }
- function debts() {
-  var map = {};
-  (S.sales || []).forEach(function (s) {
-    var rem = typeof owe === 'function'
-      ? owe(s)
-      : Math.max(0, (s.total || 0) - (s.pays || []).reduce(function (a, p) { return a + (p.amt || 0); }, 0));
-    if (rem > 0) {
-      var name = s.client || 'Sin nombre';
-      var key = name.toLowerCase();
-      if (!map[key]) map[key] = { key: key, name: name, total: 0 };
-      map[key].total += rem;
-    }
-  });
-  return Object.keys(map).map(function (k) { return map[k]; });
-}
 function renderVentas() {
   var today = new Date().toDateString(), all = 0, hoy = 0, gan = 0, ganHoy = 0, miss = {}, g = {};
   S.sales.forEach(function (s) {
@@ -250,7 +246,7 @@ function renderVentas() {
   });
   var gs = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.total - a.total; });
   var h = '<div class="sgrid"><div><span>Vendido hoy</span><b>' + fmt(hoy) + '</b></div><div><span>Vendido en total</span><b>' + fmt(all) + '</b></div><div><span>Ganancia hoy</span><b>' + fmt(ganHoy) + '</b></div><div><span>Ganancia en total</span><b>' + fmt(gan) + '</b></div></div>' + (Object.keys(miss).length ? '<div style="color:var(--mute);font-size:13px;margin:0 2px 10px">Ganancia calculada con los costos cargados. Faltan costos de ' + Object.keys(miss).length + ' productos vendidos (cargalos en Stock).</div>' : '') + '<button class="pri" data-act="wa" style="width:100%;margin-bottom:6px">Enviar resumen por WhatsApp</button>';
-  var dl = debts() || [], cob = 0;
+  var dl = debts(), cob = 0;
   S.sales.forEach(function (s) { (s.pays || []).forEach(function (x) { if (new Date(x.ts).toDateString() === today) cob += x.amt; }); });
   h += '<div class="sgrid" style="margin-top:6px"><div><span>Cobrado hoy</span><b>' + fmt(cob) + '</b></div><div><span>Te deben</span><b>' + fmt(dl.reduce(function (a, d) { return a + d.total; }, 0)) + '</b></div></div>' + dl.map(function (d, n) { return '<details><summary><span>' + esc(d.name) + '</span><span class="low">debe ' + fmt(d.total) + '</span></summary><input id="am' + n + '" type="number" inputmode="decimal" aria-label="Monto" value="' + d.total + '"><select id="me' + n + '" aria-label="Medio de pago">' + opts(METHODS, 'Efectivo') + '</select><button class="pri" data-act="cobrar" data-k="' + esc(d.key) + '" data-n="' + n + '" data-t="Registrar cobro" style="width:100%;margin-bottom:10px">Registrar cobro</button></details>'; }).join('');
   var u = {};
